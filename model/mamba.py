@@ -309,6 +309,43 @@ class MambaBlock(nn.Module):
         self.D = nn.Parameter(torch.ones(args.d_inner))
         self.out_proj = nn.Linear(args.d_inner, args.d_model, bias=args.bias)
 
+        # NEW: Dual-mask dynamic pruning support
+        self.use_dual_masks = False  # Enable dual-mask mode
+        self.masks = []  # List of masks (length = t_stable + 1)
+        self.t_stable = None  # Timestep where we switch to stable mask
+
+    def set_dual_masks(self, masks, t_stable):
+        """
+        Enable dual-mask dynamic pruning.
+
+        Args:
+            masks: List of boolean masks, one per timestep up to t_stable
+                   Each mask shape: (d_inner, d_state)
+            t_stable: Timestep where we switch to stable mask
+        """
+        self.masks = [mask.to(self.A_log.device) for mask in masks]
+        self.t_stable = t_stable
+        self.use_dual_masks = True
+        print(f"    Dual masks enabled: {len(masks)} masks, t_stable={t_stable}")
+
+    def set_true_dual_masks(self, masks):
+        """
+        Enable TRUE dual-mask pruning (exactly 2 masks).
+
+        Args:
+            masks: List of exactly 2 boolean masks
+                   masks[0]: For timestep 0
+                   masks[1]: For timesteps 1-2047
+                   Each mask shape: (d_inner, d_state)
+        """
+        if len(masks) != 2:
+            raise ValueError(f"Expected exactly 2 masks, got {len(masks)}")
+
+        self.masks = [mask.to(self.A_log.device) for mask in masks]
+        self.t_stable = 0  # Switch to mask[1] after timestep 0
+        self.use_dual_masks = True
+        print(f"    True dual masks enabled: mask_0 (t=0) + mask_final (t≥1)")
+
     def forward(self, x):
         """Mamba block forward. This looks the same as Figure 3 in Section 3.4 in the Mamba paper [1].
 
@@ -418,28 +455,64 @@ class MambaBlock(nn.Module):
         # - A is discretized using zero-order hold (ZOH) discretization (see Section 2 Equation 4 in the Mamba paper [1])
         # - B is discretized using a simplified Euler discretization instead of ZOH. From a discussion with authors:
         #   "A is the more important term and the performance doesn't change much with the simplification on B"
-        deltaA = torch.exp(einsum(delta, A, "b l d_in, d_in n -> b l d_in n"))
-        if self.args.ppl:
-            deltaA = deltaA * (A != -1).unsqueeze(0).unsqueeze(0)
+
+        # ORIGINAL: Vectorized deltaA computation (commented out for dual-mask mode)
+        # deltaA = torch.exp(einsum(delta, A, "b l d_in, d_in n -> b l d_in n"))
+        # if self.args.ppl:
+        #     deltaA = deltaA * (A != -1).unsqueeze(0).unsqueeze(0)
+
         deltaB_u = einsum(delta, B, u, "b l d_in, b l n, b l d_in -> b l d_in n")
 
         # Perform selective scan (see scan_SSM() in The Annotated S4 [2])
         # Note that the below is sequential, while the official implementation does a much faster parallel scan that
         # is additionally hardware-aware (like FlashAttention).
 
-        x = torch.zeros((b, d_in, n), device=deltaA.device)
+        x = torch.zeros((b, d_in, n), device=delta.device)
         self.h.append(x)
         # self.deltaA = deltaA
         # self.deltaB = deltaB_u
         # self.C = C
 
         ys = []
-        for i in range(l):
-            x = deltaA[:, i] * x + deltaB_u[:, i]
-            y = einsum(x, C[:, i, :], "b d_in n, b n -> b d_in")
-            ys.append(y)
-            if not self.args.ppl:
-                self.h.append(x)
+
+        # NEW: Dual-mask mode - apply different masks at different timesteps
+        if self.use_dual_masks and len(self.masks) > 0:
+            for i in range(l):
+                # Select mask based on timestep
+                if i < self.t_stable:
+                    mask_i = self.masks[i]  # Timestep-specific mask
+                else:
+                    mask_i = self.masks[self.t_stable]  # Stable mask for remaining timesteps
+
+                # Apply mask to A: set pruned elements to -1.0 (not 0) to match standard SparseSSM
+                # Standard SparseSSM zeros A_log, making exp(0)=1, then A=-1*1=-1 for pruned elements
+                A_masked = torch.where(mask_i, A, torch.tensor(-1.0, device=A.device, dtype=A.dtype))
+
+                # Compute deltaA for this timestep with masked A
+                deltaA_i = torch.exp(einsum(delta[:, i:i+1], A_masked,
+                                           "b l d_in, d_in n -> b l d_in n"))
+                if self.args.ppl:
+                    deltaA_i = deltaA_i * (A_masked != -1).unsqueeze(0).unsqueeze(0)
+
+                # State update
+                x = deltaA_i[:, 0] * x + deltaB_u[:, i]
+                y = einsum(x, C[:, i, :], "b d_in n, b n -> b d_in")
+                ys.append(y)
+                if not self.args.ppl:
+                    self.h.append(x)
+        else:
+            # ORIGINAL: Standard mode without dual masks
+            deltaA = torch.exp(einsum(delta, A, "b l d_in, d_in n -> b l d_in n"))
+            if self.args.ppl:
+                deltaA = deltaA * (A != -1).unsqueeze(0).unsqueeze(0)
+
+            for i in range(l):
+                x = deltaA[:, i] * x + deltaB_u[:, i]
+                y = einsum(x, C[:, i, :], "b d_in n, b n -> b d_in")
+                ys.append(y)
+                if not self.args.ppl:
+                    self.h.append(x)
+
         y = torch.stack(ys, dim=1)  # shape (b, l, d_in)
 
         y = y + u * D

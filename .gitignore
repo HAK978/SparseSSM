@@ -1,15 +1,42 @@
+# Large experiment outputs
+experiments/
+checkpoints/
+pruned/
+
+# Python
 __pycache__/
 *.pyc
-*.png
-results/
-results_ppl/
-wikitext
-wandb/
-experiments/
-data/
-*.db
-eval_out/
-bash/
-allenai/
-ptb_text_only/
-exp_final/
+*.pyo
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Model files
+*.bin
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+
+# Logs
+*.log
+analysis.log
+
+# LaTeX
+*.aux
+*.out
+*.synctex.gz
+*.tex
+*.pdf
+
+# Personal
+SE Resume.tex
+SpareSSM.pdf
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary
+/tmp/
+*.tmp

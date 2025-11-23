@@ -48,16 +48,52 @@ def get_wikitext2(nsamples, seed, seqlen, model, tokenizer):
     return trainloader, testenc
 
 
+# def get_ptb(nsamples, seed, seqlen, model, tokenizer):
+
+#     dataset = load_dataset("ptb_text_only")
+#     traindata = dataset["train"]
+#     testdata = dataset["test"]
+
+#     train_text = " ".join(traindata["text"])
+#     test_text = " ".join(testdata["text"])
+#     trainenc = tokenizer(train_text, return_tensors="pt")
+#     testenc = tokenizer(test_text, return_tensors="pt")
+
+#     random.seed(seed)
+#     trainloader = []
+#     total_len = trainenc.input_ids.shape[1]
+#     for _ in range(nsamples):
+#         i = random.randint(0, total_len - seqlen - 1)
+#         j = i + seqlen
+#         inp = trainenc.input_ids[:, i:j]
+#         tar = inp.clone()
+#         tar[:, :-1] = -100
+#         trainloader.append((inp, tar))
+
+#     return trainloader, testenc
+
+from datasets import load_dataset
+import random
+
 def get_ptb(nsamples, seed, seqlen, model, tokenizer):
+    dataset = load_dataset("ptb_text_only")  # or ("ptb_text_only", "penn_treebank")
 
-    dataset = load_dataset("ptb_text_only")
+    # pick the right column name for each split
+    def col(split):
+        cols = dataset[split].column_names
+        return "text" if "text" in cols else "sentence"
+
+    c_tr = col("train")
+    c_te = col("test")
+
     traindata = dataset["train"]
-    testdata = dataset["test"]
+    testdata  = dataset["test"]
 
-    train_text = " ".join(traindata["text"])
-    test_text = " ".join(testdata["text"])
+    train_text = " ".join(traindata[c_tr])
+    test_text  = " ".join(testdata[c_te])
+
     trainenc = tokenizer(train_text, return_tensors="pt")
-    testenc = tokenizer(test_text, return_tensors="pt")
+    testenc  = tokenizer(test_text,  return_tensors="pt")
 
     random.seed(seed)
     trainloader = []
@@ -71,6 +107,7 @@ def get_ptb(nsamples, seed, seqlen, model, tokenizer):
         trainloader.append((inp, tar))
 
     return trainloader, testenc
+
 
 
 def get_c4(nsamples, seed, seqlen, model, tokenizer):
