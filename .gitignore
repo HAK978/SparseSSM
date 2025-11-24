@@ -2,6 +2,16 @@
 experiments/
 checkpoints/
 pruned/
+results/
+results_ppl/
+eval_out/
+exp_final/
+
+# Datasets
+wikitext
+data/
+allenai/
+ptb_text_only/
 
 # Python
 __pycache__/
@@ -21,6 +31,7 @@ __pycache__/
 # Logs
 *.log
 analysis.log
+wandb/
 
 # LaTeX
 *.aux
@@ -33,6 +44,9 @@ analysis.log
 SE Resume.tex
 SpareSSM.pdf
 
+# Database
+*.db
+
 # OS
 .DS_Store
 Thumbs.db
@@ -40,3 +54,4 @@ Thumbs.db
 # Temporary
 /tmp/
 *.tmp
+bash/

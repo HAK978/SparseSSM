@@ -1,41 +1,8 @@
-# from prune.sparsessm import *
-# from prune.magnitude import *
-# from prune.sparsegpt import *
-# from prune.structure_ts import *
-# from prune.sparsessm_da import *
-# from prune.sparsessm_semi import *
-# from prune.mag_semi import *
-# from prune.mag_st import *
-# from prune.sparsegpt_ext import *
-# from .sparsessm_summation import ts_sequential_sum as ts_sequential_summation
-# from .sparsessm_first_timestep import ts_sequential_first_t
-# from .sparsessm_first_stable import ts_sequential_first_stable
-# from .registry import registry, auto_discover_methods
-# auto_discover_methods()
-
-# # For backward compatibility, still import commonly used ones
-# try:
-#     from .sparsessm import ts_sequential
-# except ImportError:
-#     pass
-
-# try:
-#     from .magnitude import mag_sequential, mag_ffn
-# except ImportError:
-#     pass
-
-# try:
-#     from .sparsegpt import ffn_sequential
-# except ImportError:
-#     pass
-
-# # Export registry for use in main.py
-# __all__ = ['registry', 'ts_sequential', 'mag_sequential', 'mag_ffn', 'ffn_sequential']
-
 """
-Pruning methods package with automatic method discovery.
+Pruning methods package with automatic method discovery and backward compatibility.
 """
 
+# Registry-based imports (for dual-mask methods and custom variants)
 from .registry import registry, auto_discover_methods
 
 # Auto-discover standard methods (those with ts_sequential)
@@ -91,16 +58,18 @@ try:
 except ImportError:
     pass
 
-# Backward compatibility
-try:
-    from .magnitude import mag_sequential, mag_ffn
-except ImportError:
-    mag_sequential = None
-    mag_ffn = None
+# Star imports for backward compatibility and upstream methods
+from prune.sparsessm import *
+from prune.magnitude import *
+from prune.sparsegpt import *
+from prune.structure_ts import *
+from prune.sparsessm_da import *
+from prune.sparsessm_semi import *
+from prune.mag_semi import *
+from prune.mag_st import *
+from prune.sparsegpt_ext import *
+from prune.sparsessm_dev import *
+from prune.sparsessm_stru_dev import *
+from prune.sparsessm_no_ts import *
 
-try:
-    from .sparsegpt import ffn_sequential
-except ImportError:
-    ffn_sequential = None
-
-__all__ = ['registry', 'auto_discover_methods', 'mag_sequential', 'mag_ffn', 'ffn_sequential']
+__all__ = ['registry', 'auto_discover_methods']

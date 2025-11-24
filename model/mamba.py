@@ -293,7 +293,7 @@ class MambaBlock(nn.Module):
         self.h = []
         self.deltaA = None
         # self.delta = None
-        self.deltaB = None
+        # self.deltaB = None
         # self.C = None
 
         # x_proj takes in `x` and outputs the input-specific Δ, B, C
@@ -468,8 +468,9 @@ class MambaBlock(nn.Module):
         # is additionally hardware-aware (like FlashAttention).
 
         x = torch.zeros((b, d_in, n), device=delta.device)
-        self.h.append(x)
-        # self.deltaA = deltaA
+        if not self.args.ppl:
+            self.h.append(x)
+            # Note: self.deltaA will be set in dual-mask mode per-timestep, or in standard mode below
         # self.deltaB = deltaB_u
         # self.C = C
 
@@ -505,6 +506,9 @@ class MambaBlock(nn.Module):
             deltaA = torch.exp(einsum(delta, A, "b l d_in, d_in n -> b l d_in n"))
             if self.args.ppl:
                 deltaA = deltaA * (A != -1).unsqueeze(0).unsqueeze(0)
+
+            if not self.args.ppl:
+                self.deltaA = deltaA
 
             for i in range(l):
                 x = deltaA[:, i] * x + deltaB_u[:, i]

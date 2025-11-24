@@ -173,12 +173,28 @@ def parse_args():
     parser.add_argument("--prune_layers", type=bool, default=False, help="Prune layers")
     parser.add_argument("--prune_A", type=bool, default=False, help="Prune A")
     
+    # Combine registry methods with upstream hardcoded methods
+    all_methods = list(set(available_methods + [
+        "magnitude",
+        "sparsegpt",
+        "sparsessm",
+        "structure_ts",
+        "ts_real",
+        "ts_semi",
+        "mag_semi",
+        "structure_mag",
+        "gpt_extend",
+        "sparsessm_dev",
+        "sparsessm_stru_dev",
+        "sparsessm_no_ts"
+    ]))
+
     parser.add_argument(
         "--method",
         type=str,
-        choices=available_methods,
-        default="sparsessm" if "sparsessm" in available_methods else available_methods[0],
-        help=f"Pruning method to use. Available: {', '.join(available_methods)}"
+        choices=all_methods,
+        default="sparsessm" if "sparsessm" in all_methods else all_methods[0],
+        help=f"Pruning method to use. Available: {', '.join(sorted(all_methods))}"
     )
     
     parser.add_argument(
@@ -198,6 +214,15 @@ def parse_args():
         type=int,
         default=10,
         help="Save masks every N timesteps for timestep analysis (default: 10)"
+    )
+    parser.add_argument(
+        "--do_prune", action="store_true"
+    )
+    parser.add_argument(
+        "--ppl_datasets", nargs="+", default=None
+    )
+    parser.add_argument(
+        "--eval_zero_shot", action="store_true"
     )
 
     args = parser.parse_args()
